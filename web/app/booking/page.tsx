@@ -73,8 +73,8 @@ export default async function BookingPage({ searchParams }: BookingPageProps) {
             Booking
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-6 text-navy/65">
-            Add the ticket quantity and one name per passenger. Details stay on
-            this page for now.
+            Add the ticket quantity and one name per passenger. Saving creates
+            a pending booking you can return to.
           </p>
 
           {trainId ? (

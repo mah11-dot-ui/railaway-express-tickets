@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 
 import { sendError } from "../../lib/http-error.ts";
+import { isStaffRole } from "../../lib/roles.ts";
 import bookingService from "./booking.service.ts";
 import type { Booking, NewBooking } from "./booking.model.ts";
 
@@ -142,9 +143,45 @@ const createBooking = async (req: Request, res: Response) => {
 
   // No checkout object yet: checkout initiation is added with the payment
   // step. The booking itself is already persisted as PENDING_PAYMENT.
-  res.status(201).json({ booking: toBookingResponse(result.booking) });
+  // `bookingId` is returned explicitly so the client can use it directly.
+  res.status(201).json({
+    bookingId: result.booking._id,
+    booking: toBookingResponse(result.booking),
+  });
+};
+
+const getBooking = async (req: Request, res: Response) => {
+  const bookingId = req.params.bookingId;
+  if (typeof bookingId !== "string" || !OBJECT_ID_PATTERN.test(bookingId)) {
+    sendError(res, 400, "INVALID_REQUEST", "Invalid booking id.");
+    return;
+  }
+
+  // Ownership and staff status come from the verified session only.
+  const session = res.locals.session as
+    | { user?: { id?: unknown; role?: unknown } }
+    | undefined;
+  const userId = typeof session?.user?.id === "string" ? session.user.id : null;
+  if (!userId) {
+    sendError(res, 401, "UNAUTHENTICATED", "Authentication required.");
+    return;
+  }
+
+  const result = await bookingService.getBooking(bookingId, {
+    userId,
+    isStaff: isStaffRole(session?.user?.role),
+  });
+
+  if (result.status === "not_found") {
+    // 404 for another passenger's booking so its existence is not exposed.
+    sendError(res, 404, "NOT_FOUND", "Booking not found.");
+    return;
+  }
+
+  res.json({ booking: toBookingResponse(result.booking) });
 };
 
 export default {
   createBooking,
+  getBooking,
 };

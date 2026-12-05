@@ -50,6 +50,28 @@ const createBooking = async (
   return { status: "created", booking };
 };
 
+export type GetBookingResult =
+  | { status: "found"; booking: Booking }
+  | { status: "not_found" };
+
+/**
+ * Passengers may read only their own bookings (BINV-014). Staff may read any
+ * booking. The caller is derived from the session, never from the request.
+ */
+const getBooking = async (
+  bookingId: string,
+  viewer: { userId: string; isStaff: boolean }
+): Promise<GetBookingResult> => {
+  const booking = await bookingRepository.findBookingById(bookingId);
+
+  if (!booking || (!viewer.isStaff && booking.userId !== viewer.userId)) {
+    return { status: "not_found" };
+  }
+
+  return { status: "found", booking };
+};
+
 export default {
   createBooking,
+  getBooking,
 };

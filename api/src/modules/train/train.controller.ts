@@ -155,7 +155,24 @@ const createTrain = async (req: Request, res: Response) => {
   res.status(201).json({ data: train });
 };
 
+const getTrainById = async (req: Request, res: Response) => {
+  const trainId = req.params.trainId;
+  if (typeof trainId !== "string" || !/^[a-fA-F0-9]{24}$/.test(trainId)) {
+    sendError(res, 400, "INVALID_REQUEST", "Invalid train id.");
+    return;
+  }
+
+  const train = await trainService.loadTrainById(trainId);
+  if (!train) {
+    sendError(res, 404, "NOT_FOUND", "Train not found.");
+    return;
+  }
+
+  res.json({ data: train });
+};
+
 export default {
   getAllTrains,
+  getTrainById,
   createTrain,
 };

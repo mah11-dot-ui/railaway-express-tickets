@@ -9,6 +9,8 @@ const app: Express = express();
 app.all('/api/auth/{*any}', toNodeHandler(auth));
 
 app.use(express.json());
+// SSLCommerz posts notifications as form data; JSON is accepted as well.
+app.use(express.urlencoded({ extended: false }));
 
 app.use('/api/v1', router);
 

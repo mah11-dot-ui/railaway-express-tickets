@@ -4,7 +4,7 @@ import { cache } from "react"
 
 import { isRole, type Role, type SessionUser } from "@/lib/users"
 
-const apiUrl = process.env.API_URL ?? "http://localhost:5000"
+const apiUrl = process.env.API_URL ?? "http://localhost:8080"
 
 /**
  * Server-side fetch against the API that forwards the browser's Better Auth

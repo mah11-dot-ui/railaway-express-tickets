@@ -1,9 +1,11 @@
 "use client"
 
 import { useState, type FormEvent, type ReactNode } from "react"
-import { ArrowRight, CheckCircle2, Minus, Plus } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { AlertCircle, ArrowRight, Loader2, Minus, Plus } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { createBooking, type BookingSubmission } from "@/lib/booking"
 import { formatDepartureDate } from "@/lib/train-search"
 import { cn } from "@/lib/utils"
 
@@ -15,12 +17,6 @@ type BookingFormProps = {
   destination: string
   departureDate: string
   accountName: string
-}
-
-type CapturedBooking = {
-  trainId: string
-  quantity: number
-  passengerNames: string[]
 }
 
 const MAX_QUANTITY = 100
@@ -79,6 +75,7 @@ export function BookingForm({
   departureDate,
   accountName,
 }: BookingFormProps) {
+  const router = useRouter()
   const limit = Math.min(Math.max(maxQuantity ?? MAX_QUANTITY, 1), MAX_QUANTITY)
   const initialCount = clampQuantity(initialQuantity, limit)
   const [quantity, setQuantity] = useState(initialCount)
@@ -88,7 +85,8 @@ export function BookingForm({
     )
   )
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const [captured, setCaptured] = useState<CapturedBooking | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
 
   function changeQuantity(next: number) {
     const value = clampQuantity(next, limit)
@@ -106,18 +104,22 @@ export function BookingForm({
       ]
     })
     setFieldErrors({})
-    setCaptured(null)
+    setSaveError(null)
   }
 
   function changeName(index: number, value: string) {
     setNames((current) =>
       current.map((name, position) => (position === index ? value : name))
     )
-    setCaptured(null)
+    setSaveError(null)
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
+    if (pending) {
+      return
+    }
 
     const passengerNames = names.map((name) => name.trim())
     const errors: Record<string, string> = {}
@@ -141,15 +143,27 @@ export function BookingForm({
 
     const firstInvalid = Object.keys(errors)[0]
     if (firstInvalid) {
-      setCaptured(null)
+      setSaveError(null)
       event.currentTarget
         .querySelector<HTMLInputElement>(`[data-field="${firstInvalid}"]`)
         ?.focus()
       return
     }
 
-    // Local capture only. Booking submission and payment are wired up later.
-    setCaptured({ trainId, quantity, passengerNames })
+    const submission: BookingSubmission = { trainId, quantity, passengerNames }
+
+    setSaveError(null)
+    setPending(true)
+    const result = await createBooking(submission)
+    setPending(false)
+
+    if (!result.ok) {
+      setSaveError(result.error)
+      return
+    }
+
+    // UC-006: the saved booking is reviewed on the payment page.
+    router.push(`/payments/${result.bookingId}`)
   }
 
   return (
@@ -164,7 +178,9 @@ export function BookingForm({
         >
           Passenger details
         </h2>
-        <p className="text-xs text-navy/70">Nothing is submitted yet</p>
+        <p className="text-xs text-navy/70">
+          {pending ? "Saving booking..." : "Not saved yet"}
+        </p>
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="p-5 md:p-7">
@@ -311,35 +327,35 @@ export function BookingForm({
           </div>
         </div>
 
-        {captured ? (
+        {saveError ? (
           <div
-            role="status"
+            role="alert"
             aria-live="polite"
-            className="mt-7 flex gap-3 border border-lime/60 bg-lime/10 px-4 py-3 text-sm text-navy"
+            className="mt-7 flex gap-3 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
           >
-            <CheckCircle2
+            <AlertCircle
               className="mt-0.5 size-4 shrink-0"
               aria-hidden="true"
             />
-            <p>
-              Captured {captured.quantity} passenger name
-              {captured.quantity === 1 ? "" : "s"} locally. No booking was
-              submitted and no seats were held.
-            </p>
+            <div>
+              <p className="font-semibold">Booking could not be saved</p>
+              <p className="mt-1">{saveError}</p>
+            </div>
           </div>
         ) : null}
 
         <div className="mt-7 flex flex-col gap-3 border-t border-navy/10 pt-6 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-navy/65">
-            This form does not save data yet. Payment comes after booking is
-            connected.
+            Saving creates a pending booking. Payment comes next.
           </p>
           <Button
             type="submit"
-            className="h-12 w-full rounded-[2px] bg-blue px-7 text-sm font-semibold text-white hover:bg-blue/90 focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2 sm:w-auto"
+            disabled={pending}
+            aria-busy={pending}
+            className="h-12 w-full rounded-[2px] bg-blue px-7 text-sm font-semibold text-white hover:bg-blue/90 focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60 sm:w-auto"
           >
-            Review booking details
-            <ArrowRight className="size-4" aria-hidden="true" />
+            {pending ? "Saving booking..." : "Save booking"}
+            {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <ArrowRight className="size-4" aria-hidden="true" />}
           </Button>
         </div>
       </form>

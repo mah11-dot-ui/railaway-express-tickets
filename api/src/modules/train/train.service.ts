@@ -53,7 +53,16 @@ const createTrain = async (
   return train;
 };
 
+/** Public catalog projection for one train. `createdBy` stays internal. */
+const loadTrainById = async (trainId: string): Promise<Train | null> => {
+  return trainCollection.findOne(
+    { _id: trainId },
+    { projection: { createdBy: 0 } }
+  );
+};
+
 export default {
   loadTrains,
+  loadTrainById,
   createTrain,
 };
